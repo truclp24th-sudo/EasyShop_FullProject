@@ -23,8 +23,8 @@ interface CheckoutModalProps {
 }) => void;
   currentUser: AppUser | null;
   users: AppUser[];
-  onLogin: (phone: string) => boolean;
-  onRegister: (name: string, phone: string, address: string, isMember: boolean) => AppUser;
+  onLogin: (email: string, password: string, remember?: boolean) => boolean;
+  onRegister: (name: string, email: string, phone: string, password: string, isMember: boolean) => AppUser;
 }
 
 export default function CheckoutModal({
@@ -51,7 +51,8 @@ export default function CheckoutModal({
 
   // Inline Quick Login states
   const [showLoginInline, setShowLoginInline] = useState(false);
-  const [inlinePhone, setInlinePhone] = useState('');
+  const [inlineEmail, setInlineEmail] = useState('');
+  const [inlinePassword, setInlinePassword] = useState('');
   const [inlineError, setInlineError] = useState('');
   const [inlineSuccess, setInlineSuccess] = useState('');
   
@@ -77,14 +78,15 @@ export default function CheckoutModal({
     setInlineError('');
     setInlineSuccess('');
 
-    if (!inlinePhone.trim()) return;
-    const success = onLogin(inlinePhone.trim());
+    if (!inlineEmail.trim() || !inlinePassword.trim()) return;
+    const success = onLogin(inlineEmail.trim(), inlinePassword);
     if (success) {
       setInlineSuccess('Đăng nhập thành công! Đã tự động điền thông tin.');
       setShowLoginInline(false);
-      setInlinePhone('');
+      setInlineEmail('');
+      setInlinePassword('');
     } else {
-      setInlineError('Không tìm thấy SĐT thành viên. Vui lòng kiểm tra lại hoặc điền form dưới để mua và đăng ký tự động.');
+      setInlineError('Email hoặc mật khẩu không đúng. Vui lòng kiểm tra lại hoặc điền form dưới để mua và đăng ký tự động.');
     }
   };
 
@@ -236,12 +238,19 @@ onPlaceOrder({
                               {inlineSuccess && (
                                 <p className="text-[10px] text-emerald-600 font-bold">✓ {inlineSuccess}</p>
                               )}
-                              <div className="flex gap-2">
+                              <div className="flex flex-col sm:flex-row gap-2">
                                 <input
-                                  type="tel"
-                                  placeholder="Nhập SĐT thành viên (Ví dụ: 0912345678)"
-                                  value={inlinePhone}
-                                  onChange={(e) => setInlinePhone(e.target.value)}
+                                  type="email"
+                                  placeholder="Email đã đăng ký"
+                                  value={inlineEmail}
+                                  onChange={(e) => setInlineEmail(e.target.value)}
+                                  className="flex-1 text-xs font-semibold p-2.5 rounded-lg border border-gray-200 focus:outline-hidden bg-white text-gray-900"
+                                />
+                                <input
+                                  type="password"
+                                  placeholder="Mật khẩu"
+                                  value={inlinePassword}
+                                  onChange={(e) => setInlinePassword(e.target.value)}
                                   className="flex-1 text-xs font-semibold p-2.5 rounded-lg border border-gray-200 focus:outline-hidden bg-white text-gray-900"
                                 />
                                 <button

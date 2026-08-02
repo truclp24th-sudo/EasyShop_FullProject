@@ -36,7 +36,7 @@ export default function App() {
 
   // User Accounts & Membership states
   const [currentUser, setCurrentUser] = useState<AppUser | null>(() => {
-    const saved = localStorage.getItem('aura_current_user');
+    const saved = localStorage.getItem('aura_current_user') || sessionStorage.getItem('aura_current_user');
     return saved ? JSON.parse(saved) : null;
   });
 
@@ -45,40 +45,52 @@ export default function App() {
     return saved ? JSON.parse(saved) : [];
   });
 
-  const handleUserLogin = (phone: string): boolean => {
-    const found = users.find(u => u.phone === phone);
+  const handleUserLogin = (email: string, password: string, remember: boolean = true): boolean => {
+    const found = users.find(
+      u => (u.email || '').trim().toLowerCase() === email.trim().toLowerCase() && u.password === password
+    );
     if (found) {
       setCurrentUser(found);
-      localStorage.setItem('aura_current_user', JSON.stringify(found));
+      if (remember) {
+        localStorage.setItem('aura_current_user', JSON.stringify(found));
+        sessionStorage.removeItem('aura_current_user');
+      } else {
+        sessionStorage.setItem('aura_current_user', JSON.stringify(found));
+        localStorage.removeItem('aura_current_user');
+      }
       return true;
     }
     return false;
   };
 
-  const handleUserRegister = (name: string, phone: string, address: string, isMember: boolean): AppUser => {
+  const handleUserRegister = (name: string, email: string, phone: string, password: string, isMember: boolean): AppUser => {
     const memberCardNo = isMember ? `AURA-${Math.floor(1000 + Math.random() * 9000)}-${Math.floor(1000 + Math.random() * 9000)}` : undefined;
     const newUser: AppUser = {
       name,
+      email,
+      password,
       phone,
-      address,
+      address: '',
       isMember,
       memberCardNo,
       memberPoints: isMember ? 100 : 0, // 100 welcome bonus points
       createdAt: new Date().toISOString()
     };
-    
+
     const updatedUsers = [...users.filter(u => u.phone !== phone), newUser];
     setUsers(updatedUsers);
     localStorage.setItem('aura_users_list', JSON.stringify(updatedUsers));
-    
+
     setCurrentUser(newUser);
     localStorage.setItem('aura_current_user', JSON.stringify(newUser));
+    sessionStorage.removeItem('aura_current_user');
     return newUser;
   };
 
   const handleUserLogout = () => {
     setCurrentUser(null);
     localStorage.removeItem('aura_current_user');
+    sessionStorage.removeItem('aura_current_user');
   };
 
   // Custom route navigator helper
@@ -399,6 +411,7 @@ syncOrders(updatedOrders);
         targetUser = {
           ...existing,
           name: customerData.customerName,
+          email: existing.email || customerData.customerEmail,
           address: customerData.customerAddress,
           isMember: true,
           memberCardNo: existing.memberCardNo || `AURA-${Math.floor(1000 + Math.random() * 9000)}-${Math.floor(1000 + Math.random() * 9000)}`,
@@ -407,6 +420,7 @@ syncOrders(updatedOrders);
       } else {
         targetUser = {
           name: customerData.customerName,
+          email: customerData.customerEmail,
           phone: customerData.customerPhone,
           address: customerData.customerAddress,
           isMember: true,

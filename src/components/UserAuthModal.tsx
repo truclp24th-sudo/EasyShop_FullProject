@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, Sparkles, Phone, User, MapPin, Award, CheckCircle, ShieldCheck, Clock, Truck, ShoppingBag, Eye, AlertCircle } from 'lucide-react';
+import { X, Sparkles, Phone, User, MapPin, Award, CheckCircle, ShieldCheck, Clock, Truck, ShoppingBag, Eye, AlertCircle, Mail, Lock, Calculator } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { AppUser, Order } from '../types';
 
@@ -9,8 +9,8 @@ interface UserAuthModalProps {
   users: AppUser[];
   currentUser: AppUser | null;
   orders?: Order[];
-  onLogin: (phone: string) => boolean;
-  onRegister: (name: string, phone: string, address: string, isMember: boolean) => AppUser;
+  onLogin: (email: string, password: string, remember?: boolean) => boolean;
+  onRegister: (name: string, email: string, phone: string, password: string, isMember: boolean) => AppUser;
   onLogout: () => void;
   message?: string;
 }
@@ -28,62 +28,141 @@ export default function UserAuthModal({
 }: UserAuthModalProps) {
   const [activeTab, setActiveTab] = useState<'login' | 'register'>('login');
   const [profileTab, setProfileTab] = useState<'membership' | 'orders'>('membership');
-  
+
   // Login form
-  const [loginPhone, setLoginPhone] = useState('');
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(true);
   const [loginError, setLoginError] = useState('');
   const [loginSuccess, setLoginSuccess] = useState(false);
 
+  // Forgot password mini-flow
+  const [showForgotPassword, setShowForgotPassword] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotMessage, setForgotMessage] = useState('');
+
+  // Social login placeholder message
+  const [socialMessage, setSocialMessage] = useState('');
+
   // Register form
   const [regName, setRegName] = useState('');
+  const [regEmail, setRegEmail] = useState('');
   const [regPhone, setRegPhone] = useState('');
-  const [regAddress, setRegAddress] = useState('');
-  const [regIsMember, setRegIsMember] = useState(true);
+  const [regPassword, setRegPassword] = useState('');
+  const [regConfirmPassword, setRegConfirmPassword] = useState('');
+  const [regCaptchaInput, setRegCaptchaInput] = useState('');
+  const [captchaNums, setCaptchaNums] = useState(() => ({
+    a: Math.floor(Math.random() * 8) + 1,
+    b: Math.floor(Math.random() * 8) + 1
+  }));
   const [regError, setRegError] = useState('');
   const [regSuccess, setRegSuccess] = useState(false);
 
+  const regenerateCaptcha = () => {
+    setCaptchaNums({ a: Math.floor(Math.random() * 8) + 1, b: Math.floor(Math.random() * 8) + 1 });
+    setRegCaptchaInput('');
+  };
+
+  const switchTab = (tab: 'login' | 'register') => {
+    setActiveTab(tab);
+    setLoginError('');
+    setRegError('');
+    setShowForgotPassword(false);
+    setForgotMessage('');
+    setSocialMessage('');
+    if (tab === 'register') regenerateCaptcha();
+  };
+
   if (!isOpen) return null;
+
+  const handleSocialLogin = (provider: string) => {
+    setSocialMessage(`Đăng nhập bằng ${provider} sẽ sớm được hỗ trợ. Vui lòng đăng nhập bằng Email trong lúc này nhé!`);
+  };
+
+  const handleForgotPasswordSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!forgotEmail.trim()) return;
+    const exists = users.some(u => (u.email || '').toLowerCase() === forgotEmail.trim().toLowerCase());
+    if (exists) {
+      setForgotMessage('Đã gửi hướng dẫn đặt lại mật khẩu tới email của bạn. Vui lòng kiểm tra hộp thư!');
+    } else {
+      setForgotMessage('Không tìm thấy tài khoản nào với email này. Vui lòng kiểm tra lại hoặc đăng ký mới.');
+    }
+  };
 
   const handleLoginSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError('');
-    if (!loginPhone.trim()) return;
+    if (!loginEmail.trim() || !loginPassword.trim()) return;
 
-    const success = onLogin(loginPhone.trim());
+    const success = onLogin(loginEmail.trim(), loginPassword, rememberMe);
     if (success) {
       setLoginSuccess(true);
       setTimeout(() => {
         setLoginSuccess(false);
-        setLoginPhone('');
+        setLoginEmail('');
+        setLoginPassword('');
         onClose();
       }, 1500);
     } else {
-      setLoginError('Số điện thoại chưa được đăng ký thành viên Esy Club. Vui lòng chuyển sang tab Đăng Ký để tạo tài khoản nhé!');
+      const emailExists = users.some(u => (u.email || '').toLowerCase() === loginEmail.trim().toLowerCase());
+      setLoginError(
+        emailExists
+          ? 'Mật khẩu không đúng. Vui lòng thử lại hoặc dùng "Quên mật khẩu?".'
+          : 'Email này chưa được đăng ký thành viên Esy Club. Vui lòng chuyển sang tab Đăng Ký để tạo tài khoản nhé!'
+      );
     }
   };
 
   const handleRegisterSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setRegError('');
-    if (!regName.trim() || !regPhone.trim() || !regAddress.trim()) {
+
+    if (!regName.trim() || !regEmail.trim() || !regPhone.trim() || !regPassword || !regConfirmPassword) {
       setRegError('Vui lòng nhập đầy đủ các trường thông tin bắt buộc.');
       return;
     }
 
+    if (regPassword.length < 6) {
+      setRegError('Mật khẩu cần có ít nhất 6 ký tự.');
+      return;
+    }
+
+    if (regPassword !== regConfirmPassword) {
+      setRegError('Mật khẩu xác nhận không khớp. Vui lòng kiểm tra lại.');
+      return;
+    }
+
+    if (parseInt(regCaptchaInput, 10) !== captchaNums.a + captchaNums.b) {
+      setRegError('Kết quả xác minh chưa đúng. Vui lòng thử lại.');
+      regenerateCaptcha();
+      return;
+    }
+
+    // Check if email already registered
+    const emailExists = users.some(u => (u.email || '').toLowerCase() === regEmail.trim().toLowerCase());
+    if (emailExists) {
+      setRegError('Email này đã được sử dụng. Vui lòng chuyển sang tab Đăng Nhập.');
+      return;
+    }
+
     // Check if phone already registered
-    const exists = users.some(u => u.phone === regPhone.trim());
-    if (exists) {
+    const phoneExists = users.some(u => u.phone === regPhone.trim());
+    if (phoneExists) {
       setRegError('Số điện thoại này đã được sử dụng. Vui lòng chuyển sang tab Đăng Nhập.');
       return;
     }
 
-    onRegister(regName.trim(), regPhone.trim(), regAddress.trim(), regIsMember);
+    onRegister(regName.trim(), regEmail.trim(), regPhone.trim(), regPassword, true);
     setRegSuccess(true);
     setTimeout(() => {
       setRegSuccess(false);
       setRegName('');
+      setRegEmail('');
       setRegPhone('');
-      setRegAddress('');
+      setRegPassword('');
+      setRegConfirmPassword('');
+      setRegCaptchaInput('');
       onClose();
     }, 1500);
   };
@@ -199,7 +278,7 @@ export default function UserAuthModal({
                         <p className="text-xs text-gray-500 font-semibold">Bạn hiện là khách hàng thường và chưa đăng ký Thẻ thành viên VIP.</p>
                         <button
                           onClick={() => {
-                            onRegister(currentUser.name, currentUser.phone, currentUser.address, true);
+                            onRegister(currentUser.name, currentUser.email || '', currentUser.phone, currentUser.password || '', true);
                           }}
                           className="w-full py-2.5 rounded-xl bg-gray-950 text-white font-bold text-xs uppercase tracking-wider hover:bg-black transition-colors cursor-pointer"
                         >
@@ -377,17 +456,8 @@ export default function UserAuthModal({
               </button>
             </div>
           ) : (
-            /* Login / Register tabs view */
+            /* Login / Register view */
             <div className="space-y-6">
-              
-              {/* Header Info */}
-              <div className="space-y-2">
-                <h2 className="text-xl font-serif font-black text-gray-950 tracking-tight flex items-center gap-2">
-                  <Sparkles className="h-5.5 w-5.5 text-gray-700 animate-pulse" />
-                  Trang Quản Trị Người Dùng
-                </h2>
-                <p className="text-xs text-gray-400">Vui lòng đăng nhập hoặc đăng ký tài khoản thành viên để tiếp tục mua hàng và quản lý tài khoản.</p>
-              </div>
 
               {message && (
                 <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold leading-relaxed flex items-start gap-2">
@@ -396,169 +466,306 @@ export default function UserAuthModal({
                 </div>
               )}
 
-              {/* Tabs button header */}
-              <div className="flex border-b border-gray-200">
-                <button
-                  onClick={() => { setActiveTab('login'); setLoginError(''); }}
-                  className={`flex-1 py-2.5 text-xs font-bold uppercase tracking-wider border-b-2 transition-colors cursor-pointer ${
-                    activeTab === 'login'
-                      ? 'border-gray-950 text-gray-950'
-                      : 'border-transparent text-gray-400 hover:text-gray-700'
-                  }`}
-                >
-                  Đăng Nhập
-                </button>
-                <button
-                  onClick={() => { setActiveTab('register'); setRegError(''); }}
-                  className={`flex-1 py-2.5 text-xs font-bold uppercase tracking-wider border-b-2 transition-colors cursor-pointer ${
-                    activeTab === 'register'
-                      ? 'border-gray-950 text-gray-950'
-                      : 'border-transparent text-gray-400 hover:text-gray-700'
-                  }`}
-                >
-                  Đăng Ký Thành Viên
-                </button>
-              </div>
-
-              {/* Tab Contents */}
               <AnimatePresence mode="wait">
                 {activeTab === 'login' ? (
-                  <motion.form
-                    key="login-form-tab"
+                  <motion.div
+                    key="login-view"
                     initial={{ opacity: 0, x: -10 }}
                     animate={{ opacity: 1, x: 0 }}
                     exit={{ opacity: 0, x: 10 }}
-                    onSubmit={handleLoginSubmit}
-                    className="space-y-4"
+                    className="space-y-5"
                   >
-                    {loginSuccess && (
-                      <div className="p-3.5 rounded-2xl bg-emerald-50 text-emerald-700 text-xs font-bold border border-emerald-150 flex items-center gap-1.5">
-                        <CheckCircle className="h-4 w-4 text-emerald-600 shrink-0" />
-                        <span>Đăng nhập thành công! Đang đồng bộ hóa...</span>
+                    <h2 className="text-2xl font-serif font-black text-gray-950 tracking-tight text-center">
+                      Đăng Nhập
+                    </h2>
+
+                    <form onSubmit={handleLoginSubmit} className="space-y-4">
+                      {loginSuccess && (
+                        <div className="p-3.5 rounded-2xl bg-emerald-50 text-emerald-700 text-xs font-bold border border-emerald-150 flex items-center gap-1.5">
+                          <CheckCircle className="h-4 w-4 text-emerald-600 shrink-0" />
+                          <span>Đăng nhập thành công! Đang đồng bộ hóa...</span>
+                        </div>
+                      )}
+
+                      {loginError && (
+                        <div className="p-3.5 rounded-2xl bg-red-50 text-red-600 text-xs font-bold border border-red-150 leading-relaxed">
+                          ⚠️ {loginError}
+                        </div>
+                      )}
+
+                      <div>
+                        <label className="block text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1">Email</label>
+                        <div className="relative flex items-center">
+                          <Mail className="h-4 w-4 text-gray-400 absolute left-3" />
+                          <input
+                            type="email"
+                            required
+                            placeholder="email@example.com"
+                            value={loginEmail}
+                            onChange={(e) => setLoginEmail(e.target.value)}
+                            className="w-full text-xs font-semibold p-3.5 pl-10 rounded-xl border border-gray-200 focus:outline-hidden focus:border-gray-400 bg-white"
+                          />
+                        </div>
                       </div>
-                    )}
 
-                    {loginError && (
-                      <div className="p-3.5 rounded-2xl bg-red-50 text-red-600 text-xs font-bold border border-red-150 leading-relaxed">
-                        ⚠️ {loginError}
+                      <div>
+                        <label className="block text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1">Password</label>
+                        <div className="relative flex items-center">
+                          <Lock className="h-4 w-4 text-gray-400 absolute left-3" />
+                          <input
+                            type="password"
+                            required
+                            placeholder="••••••••"
+                            value={loginPassword}
+                            onChange={(e) => setLoginPassword(e.target.value)}
+                            className="w-full text-xs font-semibold p-3.5 pl-10 rounded-xl border border-gray-200 focus:outline-hidden focus:border-gray-400 bg-white"
+                          />
+                        </div>
                       </div>
-                    )}
 
-                    <div>
-                      <label className="block text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1">Số điện thoại thành viên *</label>
-                      <div className="relative flex items-center">
-                        <Phone className="h-4 w-4 text-gray-400 absolute left-3" />
-                        <input
-                          type="tel"
-                          required
-                          placeholder="Nhập số điện thoại đã đăng ký (Ví dụ: 0912345678)"
-                          value={loginPhone}
-                          onChange={(e) => setLoginPhone(e.target.value)}
-                          className="w-full text-xs font-semibold p-3.5 pl-10 rounded-xl border border-gray-200 focus:outline-hidden focus:border-gray-400 bg-white"
-                        />
+                      <div className="flex items-center justify-between">
+                        <label className="flex items-center gap-2 text-[11px] font-semibold text-gray-600 cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={rememberMe}
+                            onChange={(e) => setRememberMe(e.target.checked)}
+                            className="h-3.5 w-3.5 rounded-sm border-gray-300 text-gray-900 focus:ring-gray-900 cursor-pointer"
+                          />
+                          Ghi nhớ đăng nhập
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => { setShowForgotPassword(!showForgotPassword); setForgotMessage(''); }}
+                          className="text-[11px] font-bold text-gray-500 hover:text-gray-900 underline underline-offset-2 cursor-pointer"
+                        >
+                          Quên mật khẩu?
+                        </button>
                       </div>
-                    </div>
 
-                    <button
-                      type="submit"
-                      className="w-full py-3.5 rounded-xl bg-gray-950 text-white font-extrabold text-xs uppercase tracking-widest hover:bg-black transition-colors cursor-pointer"
-                    >
-                      Xác Nhận Đăng Nhập
-                    </button>
+                      <AnimatePresence>
+                        {showForgotPassword && (
+                          <motion.div
+                            initial={{ opacity: 0, height: 0 }}
+                            animate={{ opacity: 1, height: 'auto' }}
+                            exit={{ opacity: 0, height: 0 }}
+                            className="overflow-hidden"
+                          >
+                            <div className="p-3.5 rounded-2xl bg-gray-50 border border-gray-150 space-y-2.5">
+                              <p className="text-[11px] font-semibold text-gray-500">Nhập email để nhận hướng dẫn đặt lại mật khẩu.</p>
+                              {forgotMessage && (
+                                <p className="text-[11px] font-bold text-gray-800">{forgotMessage}</p>
+                              )}
+                              <div className="flex gap-2">
+                                <input
+                                  type="email"
+                                  placeholder="email@example.com"
+                                  value={forgotEmail}
+                                  onChange={(e) => setForgotEmail(e.target.value)}
+                                  className="flex-1 text-xs font-semibold p-2.5 rounded-lg border border-gray-200 focus:outline-hidden bg-white"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={handleForgotPasswordSubmit}
+                                  className="bg-gray-950 hover:bg-black text-white text-[10px] font-extrabold px-3 py-2.5 rounded-lg tracking-wider uppercase shrink-0 cursor-pointer"
+                                >
+                                  Gửi
+                                </button>
+                              </div>
+                            </div>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
 
-                    <div className="p-4 rounded-2xl bg-gray-50 border border-gray-150 text-[10px] text-gray-400 leading-relaxed font-semibold">
-                      💡 <span className="text-gray-600 font-bold">Mẹo thành viên:</span> Bạn có thể đăng ký tài khoản mới cực nhanh bằng tab **Đăng Ký** bên cạnh, hoặc tích hợp tạo tài khoản ngay trong lúc thanh toán đơn hàng.
-                    </div>
-                  </motion.form>
+                      <button
+                        type="submit"
+                        className="w-full py-3.5 rounded-xl bg-gray-950 text-white font-extrabold text-xs uppercase tracking-widest hover:bg-black transition-colors cursor-pointer"
+                      >
+                        Đăng Nhập
+                      </button>
+
+                      <div className="relative flex items-center py-1">
+                        <div className="flex-1 border-t border-gray-200" />
+                        <span className="px-3 text-[10px] font-bold text-gray-400 uppercase tracking-wider">hoặc</span>
+                        <div className="flex-1 border-t border-gray-200" />
+                      </div>
+
+                      {socialMessage && (
+                        <div className="p-3 rounded-xl bg-gray-50 border border-gray-150 text-[10px] font-semibold text-gray-600 leading-relaxed">
+                          {socialMessage}
+                        </div>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => handleSocialLogin('Google')}
+                        className="w-full py-3 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-800 font-bold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                      >
+                        <span className="font-black text-sm text-gray-700">G</span>
+                        Đăng nhập với Google
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleSocialLogin('Facebook')}
+                        className="w-full py-3 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-blue-600 font-bold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                      >
+                        Đăng nhập với Facebook
+                      </button>
+
+                      <div className="pt-1 border-t border-gray-150 text-center">
+                        <p className="text-xs text-gray-500 font-semibold pt-3">
+                          Chưa có tài khoản?{' '}
+                          <button
+                            type="button"
+                            onClick={() => switchTab('register')}
+                            className="text-gray-950 font-bold underline underline-offset-2 cursor-pointer"
+                          >
+                            Đăng ký ngay
+                          </button>
+                        </p>
+                      </div>
+                    </form>
+                  </motion.div>
                 ) : (
-                  <motion.form
-                    key="register-form-tab"
+                  <motion.div
+                    key="register-view"
                     initial={{ opacity: 0, x: 10 }}
                     animate={{ opacity: 1, x: 0 }}
                     exit={{ opacity: 0, x: -10 }}
-                    onSubmit={handleRegisterSubmit}
-                    className="space-y-4"
+                    className="space-y-5"
                   >
-                    {regSuccess && (
-                      <div className="p-3.5 rounded-2xl bg-emerald-50 text-emerald-700 text-xs font-bold border border-emerald-150 flex items-center gap-1.5">
-                        <CheckCircle className="h-4 w-4 text-emerald-600 shrink-0" />
-                        <span>Đăng ký thành viên Esy Club thành công!</span>
-                      </div>
-                    )}
-
-                    {regError && (
-                      <div className="p-3.5 rounded-2xl bg-red-50 text-red-600 text-xs font-bold border border-red-150">
-                        ⚠️ {regError}
-                      </div>
-                    )}
-
-                    <div>
-                      <label className="block text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1">Họ và tên *</label>
-                      <div className="relative flex items-center">
-                        <User className="h-4 w-4 text-gray-400 absolute left-3" />
-                        <input
-                          type="text"
-                          required
-                          placeholder="Ví dụ: Nguyễn Khánh Linh"
-                          value={regName}
-                          onChange={(e) => setRegName(e.target.value)}
-                          className="w-full text-xs font-semibold p-3.5 pl-10 rounded-xl border border-gray-200 focus:outline-hidden focus:border-gray-400 bg-white"
-                        />
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1">Số điện thoại *</label>
-                      <div className="relative flex items-center">
-                        <Phone className="h-4 w-4 text-gray-400 absolute left-3" />
-                        <input
-                          type="tel"
-                          required
-                          placeholder="Ví dụ: 0987654321"
-                          value={regPhone}
-                          onChange={(e) => setRegPhone(e.target.value)}
-                          className="w-full text-xs font-semibold p-3.5 pl-10 rounded-xl border border-gray-200 focus:outline-hidden focus:border-gray-400 bg-white"
-                        />
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1">Địa chỉ nhận hàng mặc định *</label>
-                      <div className="relative flex items-center">
-                        <MapPin className="h-4 w-4 text-gray-400 absolute left-3 shrink-0" />
-                        <input
-                          type="text"
-                          required
-                          placeholder="Ví dụ: 25 Lê Duẩn, Quận 1, TP.HCM"
-                          value={regAddress}
-                          onChange={(e) => setRegAddress(e.target.value)}
-                          className="w-full text-xs font-semibold p-3.5 pl-10 rounded-xl border border-gray-200 focus:outline-hidden focus:border-gray-400 bg-white"
-                        />
-                      </div>
-                    </div>
-
-                    {/* Member registration options */}
-                    <div className="p-3.5 rounded-2xl border-2 border-gray-150 bg-gray-50/50 flex items-start gap-2.5">
-                      <input
-                        type="checkbox"
-                        id="regIsMember"
-                        checked={regIsMember}
-                        onChange={(e) => setRegIsMember(e.target.checked)}
-                        className="mt-1 h-4 w-4 rounded-sm border-gray-300 text-gray-900 focus:ring-gray-900 cursor-pointer"
-                      />
-                      <label htmlFor="regIsMember" className="text-xs font-semibold text-gray-700 leading-relaxed cursor-pointer select-none">
-                        <span className="text-gray-950 font-black block">Kích hoạt Thẻ Thành Viên Esy Club VIP</span>
-                        Tặng ngay 100 điểm thưởng chào mừng, tích điểm 5% giá trị mỗi đơn hàng tiếp theo để quy đổi quà và free-shipping.
-                      </label>
-                    </div>
-
-                    <button
-                      type="submit"
-                      className="w-full py-3.5 rounded-xl bg-gray-950 text-white font-extrabold text-xs uppercase tracking-widest hover:bg-black transition-colors cursor-pointer"
-                    >
+                    <h2 className="text-2xl font-serif font-black text-gray-950 tracking-tight text-center">
                       Đăng Ký Tài Khoản
-                    </button>
-                  </motion.form>
+                    </h2>
+
+                    <form onSubmit={handleRegisterSubmit} className="space-y-4">
+                      {regSuccess && (
+                        <div className="p-3.5 rounded-2xl bg-emerald-50 text-emerald-700 text-xs font-bold border border-emerald-150 flex items-center gap-1.5">
+                          <CheckCircle className="h-4 w-4 text-emerald-600 shrink-0" />
+                          <span>Đăng ký thành viên Esy Club thành công!</span>
+                        </div>
+                      )}
+
+                      {regError && (
+                        <div className="p-3.5 rounded-2xl bg-red-50 text-red-600 text-xs font-bold border border-red-150">
+                          ⚠️ {regError}
+                        </div>
+                      )}
+
+                      <div>
+                        <label className="block text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1">Họ và tên</label>
+                        <div className="relative flex items-center">
+                          <User className="h-4 w-4 text-gray-400 absolute left-3" />
+                          <input
+                            type="text"
+                            required
+                            placeholder="Nguyễn Văn A"
+                            value={regName}
+                            onChange={(e) => setRegName(e.target.value)}
+                            className="w-full text-xs font-semibold p-3.5 pl-10 rounded-xl border border-gray-200 focus:outline-hidden focus:border-gray-400 bg-white"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1">Email</label>
+                        <div className="relative flex items-center">
+                          <Mail className="h-4 w-4 text-gray-400 absolute left-3" />
+                          <input
+                            type="email"
+                            required
+                            placeholder="email@example.com"
+                            value={regEmail}
+                            onChange={(e) => setRegEmail(e.target.value)}
+                            className="w-full text-xs font-semibold p-3.5 pl-10 rounded-xl border border-gray-200 focus:outline-hidden focus:border-gray-400 bg-white"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1">Số điện thoại</label>
+                        <div className="relative flex items-center">
+                          <Phone className="h-4 w-4 text-gray-400 absolute left-3" />
+                          <input
+                            type="tel"
+                            required
+                            placeholder="09xxxxxxxx"
+                            value={regPhone}
+                            onChange={(e) => setRegPhone(e.target.value)}
+                            className="w-full text-xs font-semibold p-3.5 pl-10 rounded-xl border border-gray-200 focus:outline-hidden focus:border-gray-400 bg-white"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1">Password</label>
+                        <div className="relative flex items-center">
+                          <Lock className="h-4 w-4 text-gray-400 absolute left-3" />
+                          <input
+                            type="password"
+                            required
+                            placeholder="Tối thiểu 6 ký tự"
+                            value={regPassword}
+                            onChange={(e) => setRegPassword(e.target.value)}
+                            className="w-full text-xs font-semibold p-3.5 pl-10 rounded-xl border border-gray-200 focus:outline-hidden focus:border-gray-400 bg-white"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1">Xác nhận mật khẩu</label>
+                        <div className="relative flex items-center">
+                          <Lock className="h-4 w-4 text-gray-400 absolute left-3" />
+                          <input
+                            type="password"
+                            required
+                            placeholder="Nhập lại mật khẩu"
+                            value={regConfirmPassword}
+                            onChange={(e) => setRegConfirmPassword(e.target.value)}
+                            className="w-full text-xs font-semibold p-3.5 pl-10 rounded-xl border border-gray-200 focus:outline-hidden focus:border-gray-400 bg-white"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1">
+                          Xác minh: {captchaNums.a} + {captchaNums.b} = ?
+                        </label>
+                        <div className="relative flex items-center">
+                          <Calculator className="h-4 w-4 text-gray-400 absolute left-3" />
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            required
+                            placeholder="Nhập kết quả phép tính"
+                            value={regCaptchaInput}
+                            onChange={(e) => setRegCaptchaInput(e.target.value)}
+                            className="w-full text-xs font-semibold p-3.5 pl-10 rounded-xl border border-gray-200 focus:outline-hidden focus:border-gray-400 bg-white"
+                          />
+                        </div>
+                      </div>
+
+                      <button
+                        type="submit"
+                        className="w-full py-3.5 rounded-xl bg-gray-950 text-white font-extrabold text-xs uppercase tracking-widest hover:bg-black transition-colors cursor-pointer"
+                      >
+                        Đăng Ký
+                      </button>
+
+                      <div className="pt-1 border-t border-gray-150 text-center">
+                        <p className="text-xs text-gray-500 font-semibold pt-3">
+                          Đã có tài khoản?{' '}
+                          <button
+                            type="button"
+                            onClick={() => switchTab('login')}
+                            className="text-gray-950 font-bold underline underline-offset-2 cursor-pointer"
+                          >
+                            Đăng nhập ngay
+                          </button>
+                        </p>
+                      </div>
+                    </form>
+                  </motion.div>
                 )}
               </AnimatePresence>
 

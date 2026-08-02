@@ -68,6 +68,8 @@ export interface ContactMessage {
 
 export interface AppUser {
   phone: string;
+  email?: string;
+  password?: string;
   name: string;
   address: string;
   isMember: boolean;
